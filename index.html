@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gestión de Inventario - Abarrotes</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .card { @apply bg-white p-6 rounded-xl shadow-sm border border-gray-100; }
+        .status-badge { @apply px-2 py-1 rounded-full text-xs font-bold; }
+        .expired { @apply bg-red-100 text-red-700; }
+        .warning { @apply bg-yellow-100 text-yellow-700; }
+        .ok { @apply bg-green-100 text-green-700; }
+        
+        /* Estilos para los botones de acción */
+        .btn-edit { @apply bg-blue-50 text-blue-600 hover:bg-blue-100 px-3 py-1 rounded-md transition-colors; }
+        .btn-delete { @apply bg-red-50 text-red-600 hover:bg-red-100 px-3 py-1 rounded-md transition-colors; }
+    </style>
+</head>
+<body class="bg-gray-50 min-h-screen text-gray-800">
+
+    <div class="max-w-6xl mx-auto p-4 md:p-8">
+        <header class="mb-8 flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div>
+                <h1 class="text-3xl font-bold text-gray-900">Sistema de Inventario</h1>
+                <p class="text-gray-500">Control de caducidad, llegada y stock</p>
+            </div>
+            <button onclick="openAddModal()" class="bg-green-600 hover:bg-green-700 text-white px-6 py-2 rounded-lg font-medium transition-all shadow-md flex items-center justify-center gap-2">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                    <path fill-rule="evenodd" d="M10 3a1 1 0 011 1v5h5a1 1 0 110 2h-5v5a1 1 0 11-2 0v-5H4a1 1 0 110-2h5V4a1 1 0 011-1z" clip-rule="evenodd" />
+                </svg>
+                Agregar Producto
+            </button>
+        </header>
+
+        <!-- Métricas Rápidas -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+            <div class="card border-l-4 border-red-500">
+                <p class="text-sm text-gray-500 uppercase tracking-wider font-semibold">Alerta de Caducidad</p>
+                <p id="count-expired" class="text-2xl font-bold text-red-600">0</p>
+            </div>
+            <div class="card border-l-4 border-yellow-500">
+                <p class="text-sm text-gray-500 uppercase tracking-wider font-semibold">Stock por Agotarse</p>
+                <p id="count-low" class="text-2xl font-bold text-yellow-600">0</p>
+            </div>
+            <div class="card border-l-4 border-blue-500">
+                <p class="text-sm text-gray-500 uppercase tracking-wider font-semibold">Total en Catálogo</p>
+                <p id="count-total" class="text-2xl font-bold text-blue-600">0</p>
+            </div>
+        </div>
+
+        <!-- Tabla de Inventario -->
+        <div class="card overflow-hidden">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="text-lg font-bold">Lista de Productos</h2>
+                <span class="text-xs text-gray-400">Toca un producto para ver opciones</span>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="bg-gray-50 border-b border-gray-100 text-gray-600 text-sm">
+                            <th class="p-4 font-semibold uppercase">Producto</th>
+                            <th class="p-4 font-semibold uppercase text-center">Cantidad</th>
+                            <th class="p-4 font-semibold uppercase">Llegada</th>
+                            <th class="p-4 font-semibold uppercase">Vencimiento</th>
+                            <th class="p-4 font-semibold uppercase">Estado</th>
+                            <th class="p-4 font-semibold uppercase text-right">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody id="inventoryTable">
+                        <!-- Filas generadas por JavaScript -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal para Agregar/Editar -->
+    <div id="productModal" class="fixed inset-0 bg-black/50 hidden flex items-center justify-center p-4 z-50 backdrop-blur-sm">
+        <div class="bg-white rounded-xl w-full max-w-md p-6 shadow-2xl scale-up">
+            <h2 class="text-xl font-bold mb-4 text-gray-800" id="modalTitle">Nuevo Ingreso</h2>
+            <form id="productForm" class="space-y-4">
+                <input type="hidden" id="editIndex">
+                
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Nombre del Producto</label>
+                    <input type="text" id="name" required placeholder="Ej. Frijoles Negros 500g" class="w-full p-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
+                </div>
+
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Stock Actual</label>
+                        <input type="number" id="quantity" min="0" required placeholder="0" class="w-full p-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Mínimo Avisar</label>
+                        <input type="number" id="minStock" min="1" required placeholder="5" class="w-full p-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Fecha de Llegada</label>
+                        <input type="date" id="arrivalDate" required class="w-full p-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Fecha Caducidad</label>
+                        <input type="date" id="expiryDate" required class="w-full p-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
+                    </div>
+                </div>
+
+                <div class="flex justify-end gap-3 mt-8">
+                    <button type="button" onclick="toggleModal('productModal')" class="px-5 py-2 text-gray-600 bg-gray-100 hover:bg-gray-200 rounded-lg font-medium transition-colors">
+                        Cancelar
+                    </button>
+                    <button type="submit" class="px-5 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 font-medium shadow-md transition-colors">
+                        Guardar Cambios
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Alerta personalizada (Notificación rápida) -->
+    <div id="toast" class="fixed bottom-5 right-5 bg-gray-800 text-white px-6 py-3 rounded-lg shadow-xl opacity-0 transition-opacity pointer-events-none">
+        Operación realizada con éxito
+    </div>
+
+    <script>
+        // Carga inicial de datos
+        let inventory = JSON.parse(localStorage.getItem('abarrotes_inv')) || [
+            { name: "Leche Entera 1L", quantity: 50, minStock: 10, arrival: "2024-05-10", expiry: "2024-05-25" },
+            { name: "Arroz Extra 1kg", quantity: 5, minStock: 20, arrival: "2024-01-15", expiry: "2025-12-30" },
+            { name: "Yogurt Natural", quantity: 15, minStock: 5, arrival: "2024-05-01", expiry: "2024-05-15" }
+        ];
+
+        function showToast(message) {
+            const toast = document.getElementById('toast');
+            toast.innerText = message;
+            toast.style.opacity = "1";
+            setTimeout(() => toast.style.opacity = "0", 3000);
+        }
+
+        function saveInventory() {
+            localStorage.setItem('abarrotes_inv', JSON.stringify(inventory));
+            renderInventory();
+        }
+
+        function toggleModal(id) {
+            const modal = document.getElementById(id);
+            modal.classList.toggle('hidden');
+        }
+
+        function openAddModal() {
+            document.getElementById('productForm').reset();
+            document.getElementById('editIndex').value = "";
+            document.getElementById('modalTitle').innerText = "Registrar Nuevo Producto";
+            
+            // Poner fecha de hoy por defecto en llegada
+            const today = new Date().toISOString().split('T')[0];
+            document.getElementById('arrivalDate').value = today;
+            
+            toggleModal('productModal');
+        }
+
+        function getStatus(item) {
+            const today = new Date();
+            const expiry = new Date(item.expiry);
+            const diffDays = Math.ceil((expiry - today) / (1000 * 60 * 60 * 24));
+
+            if (diffDays < 0) return { label: 'CADUCADO', class: 'expired' };
+            if (diffDays <= 7) return { label: 'VENCE PRONTO', class: 'warning' };
+            if (item.quantity <= item.minStock) return { label: 'STOCK BAJO', class: 'warning' };
+            return { label: 'DISPONIBLE', class: 'ok' };
+        }
+
+        function renderInventory() {
+            const tbody = document.getElementById('inventoryTable');
+            tbody.innerHTML = '';
+            
+            let expiredCount = 0;
+            let lowCount = 0;
+
+            if (inventory.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="6" class="p-8 text-center text-gray-400">No hay productos registrados. Presiona "Agregar Producto".</td></tr>`;
+            }
+
+            inventory.forEach((item, index) => {
+                const status = getStatus(item);
+                if(status.class === 'expired' || status.label === 'VENCE PRONTO') expiredCount++;
+                if(item.quantity <= item.minStock) lowCount++;
+
+                const row = document.createElement('tr');
+                row.className = "border-b border-gray-50 hover:bg-blue-50/30 transition-colors group";
+                row.innerHTML = `
+                    <td class="p-4">
+                        <div class="font-bold text-gray-800">${item.name}</div>
+                    </td>
+                    <td class="p-4 text-center font-mono font-bold text-lg">${item.quantity}</td>
+                    <td class="p-4 text-sm text-gray-500">${item.arrival}</td>
+                    <td class="p-4 text-sm font-medium ${status.class === 'expired' ? 'text-red-600' : 'text-gray-700'}">${item.expiry}</td>
+                    <td class="p-4"><span class="status-badge ${status.class}">${status.label}</span></td>
+                    <td class="p-4 text-right space-x-1">
+                        <button onclick="editItem(${index})" title="Editar" class="btn-edit">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+                            </svg>
+                        </button>
+                        <button onclick="deleteItem(${index})" title="Eliminar" class="btn-delete">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                            </svg>
+                        </button>
+                    </td>
+                `;
+                tbody.appendChild(row);
+            });
+
+            document.getElementById('count-expired').innerText = expiredCount;
+            document.getElementById('count-low').innerText = lowCount;
+            document.getElementById('count-total').innerText = inventory.length;
+        }
+
+        document.getElementById('productForm').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const index = document.getElementById('editIndex').value;
+            const newItem = {
+                name: document.getElementById('name').value.trim(),
+                quantity: parseInt(document.getElementById('quantity').value),
+                minStock: parseInt(document.getElementById('minStock').value),
+                arrival: document.getElementById('arrivalDate').value,
+                expiry: document.getElementById('expiryDate').value
+            };
+
+            if (index === "") {
+                inventory.push(newItem);
+                showToast("Producto agregado correctamente");
+            } else {
+                inventory[index] = newItem;
+                showToast("Producto actualizado");
+            }
+
+            saveInventory();
+            toggleModal('productModal');
+        });
+
+        function editItem(index) {
+            const item = inventory[index];
+            document.getElementById('editIndex').value = index;
+            document.getElementById('name').value = item.name;
+            document.getElementById('quantity').value = item.quantity;
+            document.getElementById('minStock').value = item.minStock;
+            document.getElementById('arrivalDate').value = item.arrival;
+            document.getElementById('expiryDate').value = item.expiry;
+            document.getElementById('modalTitle').innerText = "Editar Producto";
+            toggleModal('productModal');
+        }
+
+        function deleteItem(index) {
+            const itemName = inventory[index].name;
+            if(confirm(`¿Deseas eliminar "${itemName}" del inventario?`)) {
+                inventory.splice(index, 1);
+                saveInventory();
+                showToast("Producto eliminado");
+            }
+        }
+
+        window.onload = renderInventory;
+    </script>
+</body>
+</html>
